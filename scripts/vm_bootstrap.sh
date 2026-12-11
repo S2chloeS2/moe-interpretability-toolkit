@@ -12,6 +12,7 @@ echo "== GPU"; nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 echo "== code"
 if [ -d "$TK/.git" ]; then git -C "$TK" pull -q && git -C "$TK" submodule update --init -q; else git clone -q --recurse-submodules "$REPO" "$TK"; fi
 python3 -c "import timm" 2>/dev/null || pip install -q timm
+command -v unzip >/dev/null || sudo apt-get install -y -q unzip >/dev/null
 
 echo "== COCO (annotations + images)"
 mkdir -p "$COCO" && cd "$COCO"
