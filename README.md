@@ -97,7 +97,7 @@ only the image features fed to the decoder change.
 cd <team working dir with feats/>          # same layout as the team's README
 python <toolkit>/scripts/train_control.py --image-condition shuffled --name shuf_lam1e-2_s0 --lam 0.01 --seed 0 --coco ~/coco
 python <toolkit>/scripts/train_control.py --image-condition zero     --name zero_lam1e-2_s0 --lam 0.01 --seed 0 --coco ~/coco
-bash <toolkit>/scripts/run_control_all.sh   # both conditions x 3 seeds, resumable
+bash <toolkit>/scripts/run_control_all.sh   # real seed 0 + both controls x 3 seeds, resumable
 ```
 `shuffled` pairs every caption with the features of a different image (fixed
 derangement); `zero` replaces the features with zeros. The resulting checkpoints

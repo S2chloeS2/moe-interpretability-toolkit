@@ -16,14 +16,19 @@ git clone --recurse-submodules https://github.com/<you>/moe-interpretability-too
 pip install -r moe-interpretability-toolkit/requirements.txt -e moe-interpretability-toolkit timm
 mkdir -p ~/coco && cd ~/coco && wget -c http://images.cocodataset.org/annotations/annotations_trainval2017.zip && unzip -q -o annotations_trainval2017.zip
 mkdir -p ~/moe && cd ~/moe
-gsutil -m cp -r gs://<team-bucket>/feats gs://<team-bucket>/vocab.json .     # or run prepare_features.py (needs train2017.zip, ~1 h on T4)
+# feats: if the team bucket is not available, regenerate them (identical output: same DINO weights, images sorted by id).
+# Needs train2017.zip (18 GB) + val2017.zip (1 GB); CUDA only; ~1 h on a T4 for download + extraction.
+cd ~/coco && wget -c http://images.cocodataset.org/zips/val2017.zip http://images.cocodataset.org/zips/train2017.zip && unzip -q -o val2017.zip && unzip -q -o train2017.zip && cd ~/moe
+python ~/moe-interpretability-toolkit/external/nndl_project/moe/prepare_features.py --coco ~/coco --out feats
+# vocab.json is rebuilt by train.py from the captions if missing, so it is not required.
+# (or, when the bucket works:) gsutil -m cp -r gs://<team-bucket>/feats gs://<team-bucket>/vocab.json .
 
 # 3. train (tmux so it survives disconnects; resumable)
 tmux new -s ctl
-bash ~/moe-interpretability-toolkit/scripts/run_control_all.sh
+bash ~/moe-interpretability-toolkit/scripts/run_control_all.sh   # real seed 0 + shuffled/zero x 3 seeds (REAL_SEEDS="" to skip real)
 
 # 4. copy results out, then STOP the VM (disk cost remains while it exists)
 gsutil -m cp -r runs gs://<team-bucket>/runs_control/
 gcloud compute instances stop moe-ctl --zone us-central1-a
 ```
-Cost: ≈ 45 min per run on a T4 (~$0.35/h) → 6 runs ≈ 4.5 h ≈ $2–3 plus disk.
+Cost: ≈ 45 min per run on a T4 (~$0.35/h) → 7 runs ≈ 5.5 h ≈ $2–3 plus disk.
