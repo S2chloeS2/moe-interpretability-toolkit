@@ -21,9 +21,11 @@ ap.add_argument("--modality", default="text", choices=["text", "image"])
 ap.add_argument("--min-share", type=float, default=0.02)
 ap.add_argument("--no-swap", action="store_true")
 ap.add_argument("--device", default=None)
+ap.add_argument("--image-condition", default="auto", choices=["auto", "real", "zero", "shuffled"],
+                help="features shown at image positions; auto = from run name (zero_*/shuf_*)")
 a = ap.parse_args()
 for run in a.runs:
-    ad = NNDLProjectAdapter(run, a.coco, a.feats, a.vocab, device=a.device, n_images=a.n_images)
+    ad = NNDLProjectAdapter(run, a.coco, a.feats, a.vocab, device=a.device, image_condition=a.image_condition, n_images=a.n_images)
     res = run_ablation(ad, modality=a.modality, min_share=a.min_share, swap=not a.no_swap)
     d = Path(a.out) / ad.model_id; res.save(d)
     fig, ax = plt.subplots(figsize=(7, 3.6))

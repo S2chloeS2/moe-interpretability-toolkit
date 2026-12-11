@@ -102,3 +102,22 @@ def test_control_training_runs(tmp_path, fake_coco):
         assert f"image condition = {cond}" in r.stdout
         log = [json.loads(l) for l in open(root / "runs" / f"ctl_{cond}" / "log.jsonl")]
         assert np.isfinite(log[-1]["dev_nll"])
+
+
+def test_image_condition_zero_and_shuffled(adapter, fake_coco):
+    """Control runs are analysed under the condition they were trained with: zero features or a
+    fixed derangement of the val images. Text routing must change relative to real features."""
+    kw = dict(device="cpu", n_images=None)
+    base = adapter.routing_records(include_probs=False)
+    zero = NNDLProjectAdapter(fake_coco["run"], fake_coco["coco"], fake_coco["feats"], fake_coco["vocab"],
+                              image_condition="zero", **kw)
+    shuf = NNDLProjectAdapter(fake_coco["run"], fake_coco["coco"], fake_coco["feats"], fake_coco["vocab"],
+                              image_condition="shuffled", **kw)
+    assert zero.image_condition == "zero" and shuf.image_condition == "shuffled"
+    assert all(k != v for k, v in shuf._perm.items())          # a derangement: no image keeps its own features
+    z = zero.routing_records(include_probs=False); s = shuf.routing_records(include_probs=False)
+    assert len(z) == len(base) == len(s)
+    txt = base["modality"] == "text"
+    assert (z.loc[txt, "loss"].values != base.loc[txt, "loss"].values).any()
+    assert (s.loc[txt, "loss"].values != base.loc[txt, "loss"].values).any()
+    assert adapter.image_condition == "real"                     # auto on a non-control run name

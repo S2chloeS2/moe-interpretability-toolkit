@@ -101,7 +101,10 @@ bash <toolkit>/scripts/run_control_all.sh   # real seed 0 + both controls x 3 se
 ```
 `shuffled` pairs every caption with the features of a different image (fixed
 derangement); `zero` replaces the features with zeros. The resulting checkpoints
-are analysed with the same three commands as the team's `real` runs. See
+are analysed with the same three commands as the team's `real` runs. `export_records.py` and
+`run_ablation.py` analyse each run under the condition it was trained with
+(`--image-condition auto`: `zero_*` runs see zero features, `shuf_*` runs a fixed
+derangement of the val images); pass `--image-condition real` to override. See
 `docs/methodology.md` for how to read the comparison and `docs/gcp_runbook.md` for the VM.
 
 ## Repository layout

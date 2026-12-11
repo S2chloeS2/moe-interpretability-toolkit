@@ -76,7 +76,13 @@ class NNDLProjectAdapter:
         model_id: str | None = None,
         batch_size: int = 128,
         nlp=None,
+        image_condition: str = "auto",
     ):
+        """image_condition: what the decoder sees at image positions during analysis.
+        "real" = the image's own DINO features; "zero" = zeros (for runs trained with
+        --image-condition zero); "shuffled" = a fixed derangement of the val images (for
+        shuffled-trained runs); "auto" = pick from the run-dir name (zero_* / shuf_*, else real).
+        Analysing a control run with the condition it was trained under keeps the comparison fair."""
         self.data_mod, self.model_mod, self.K = import_team_code(code_dir)
         self.run_dir = Path(run_dir); self.coco_dir = Path(coco_dir); self.feats_dir = Path(feats_dir)
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -94,7 +100,21 @@ class NNDLProjectAdapter:
         self.max_words = self.data_mod.MAX_WORDS
         self.batch_size = batch_size
         self.nlp = nlp
+        if image_condition == "auto":
+            n = self.run_dir.name.lower()
+            image_condition = "zero" if n.startswith("zero") else "shuffled" if n.startswith("shuf") else "real"
+        if image_condition not in ("real", "zero", "shuffled"):
+            raise ValueError(f"image_condition must be real|zero|shuffled|auto, got {image_condition!r}")
+        self.image_condition = image_condition
         self._load_val(n_images)
+        self._perm = None
+        if image_condition == "shuffled":   # fixed derangement over the val images actually used
+            img_rows = sorted({s[0] for s in self.samples})
+            rng = np.random.default_rng(self.seed + 12345)
+            perm = rng.permutation(len(img_rows))
+            while (perm == np.arange(len(img_rows))).any():
+                perm = rng.permutation(len(img_rows))
+            self._perm = {img_rows[i]: img_rows[perm[i]] for i in range(len(img_rows))}
 
     # ------------------------------------------------------------------ data
     def _load_val(self, n_images: int | None):
@@ -131,7 +151,12 @@ class NNDLProjectAdapter:
             t = torch.full((len(idx), n), D.PAD, dtype=torch.long)
             for k, tk in enumerate(toks):
                 t[k, :len(tk)] = torch.tensor(tk)
-            f = torch.from_numpy(np.ascontiguousarray(self.feats[[self.samples[i][0] for i in idx]])).to(self.device).float()
+            rows = [self.samples[i][0] for i in idx]
+            if self._perm is not None:
+                rows = [self._perm[r] for r in rows]
+            f = torch.from_numpy(np.ascontiguousarray(self.feats[rows])).to(self.device).float()
+            if self.image_condition == "zero":
+                f = torch.zeros_like(f)
             yield idx, f, t[:, :-1].to(self.device), t[:, 1:].to(self.device)
 
     # ------------------------------------------------------------------ records

@@ -18,10 +18,12 @@ ap.add_argument("--vocab", default=None)
 ap.add_argument("--out", default="records")
 ap.add_argument("--n-images", type=int, default=1000, help="val2017 images (all captions of each); 0 = all 5000")
 ap.add_argument("--device", default=None)
+ap.add_argument("--image-condition", default="auto", choices=["auto", "real", "zero", "shuffled"],
+                help="features shown at image positions; auto = from run name (zero_*/shuf_*)")
 ap.add_argument("--format", default="parquet", choices=["parquet", "jsonl", "csv"])
 a = ap.parse_args()
 for run in a.runs:
-    ad = NNDLProjectAdapter(run, a.coco, a.feats, a.vocab, device=a.device, n_images=(a.n_images or None))
+    ad = NNDLProjectAdapter(run, a.coco, a.feats, a.vocab, device=a.device, image_condition=a.image_condition, n_images=(a.n_images or None))
     df = ad.routing_records()
     p = save_records(df, Path(a.out) / f"{Path(run).name}.{a.format}")
     print(p, len(df), "records")
