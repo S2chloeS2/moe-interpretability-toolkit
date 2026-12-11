@@ -60,6 +60,18 @@ the per-POS ablation and the control training on a fake COCO with a
 random-weight team checkpoint. Outputs under `results/synthetic/` are labelled
 `SYNTHETIC` and are not findings.
 
+### What the smoke test produces (synthetic data, not findings)
+
+| Expert × POS, P(expert \| POS) | POS composition per expert |
+|---|---|
+| ![](docs/figures/synthetic_expert_pos_heatmap.png) | ![](docs/figures/synthetic_expert_linguistic_bars.png) |
+
+| Expert utilization by modality | A = I(E;POS)/H(POS) vs λ (one point per seed) |
+|---|---|
+| ![](docs/figures/synthetic_modality_bars.png) | ![](docs/figures/synthetic_lambda_A_input.png) |
+
+Test status (CPU): see `docs/figures/pytest_output.txt`.
+
 ## Real data: three commands
 
 Requires from the team: `runs/<name>/ckpt.pt`, `vocab.json`, `feats/val.npy`, `feats/val_ids.json`,
