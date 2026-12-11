@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+results/*
+!results/.gitkeep
+data_cache/
+*.pt
+*.ckpt
+.DS_Store
+.ipynb_checkpoints/

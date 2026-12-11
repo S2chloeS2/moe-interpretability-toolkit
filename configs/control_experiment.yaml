@@ -1,0 +1,10 @@
+# Control-condition grid. Everything not listed is the team's train.py default
+# (4 epochs, batch 256, lr 3e-4, AdamW, cosine, MoE at decoder block 1, 8 experts, top-1, split balance).
+conditions: [real, shuffled, zero]     # real = team runs (reuse their checkpoints)
+lambda_lb: [0.01]                      # add 0 and 0.001 if GPU time allows
+seeds: [0, 1, 2]
+eval:
+  n_images_records: 1000               # val2017 images for Experiments 1/2 (all 5 captions each)
+  n_images_ablation: 300               # val2017 images for Experiment 3
+  n_perm: 500
+  min_share: 0.02                      # experts below this utilization are skipped in swap/disable
