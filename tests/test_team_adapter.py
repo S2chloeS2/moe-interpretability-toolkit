@@ -98,6 +98,7 @@ def test_control_training_runs(tmp_path, fake_coco):
         r = subprocess.run(cmd, cwd=root, env=env, capture_output=True, text=True)
         assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
         assert (root / "runs" / f"ctl_{cond}" / "ckpt.pt").exists()
+        assert (root / "runs" / f"ctl_{cond}" / "ckpt_ep1.pt").exists()   # per-epoch copy kept
         assert f"image condition = {cond}" in r.stdout
         log = [json.loads(l) for l in open(root / "runs" / f"ctl_{cond}" / "log.jsonl")]
         assert np.isfinite(log[-1]["dev_nll"])

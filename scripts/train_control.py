@@ -73,8 +73,23 @@ def main():
     if a.image_condition != "real":
         patch_split(team_data, a.image_condition, a.seed)
     sys.argv = [sys.argv[0], "--seed", str(a.seed)] + rest
+    keep_epoch_checkpoints(team_train)
     print(f"[train_control] image condition = {a.image_condition}", flush=True)
     team_train.main()
+
+
+def keep_epoch_checkpoints(team_train):
+    """The team's train.py overwrites runs/<name>/ckpt.pt after every epoch. Also keep a copy
+    per epoch (ckpt_ep{N}.pt) so conditions can later be compared at matched caption loss."""
+    import torch
+    real_save = torch.save
+
+    def save(obj, path, *args, **kwargs):
+        real_save(obj, path, *args, **kwargs)
+        if isinstance(obj, dict) and "epoch" in obj and str(path).endswith("ckpt.pt"):
+            real_save(obj, str(path)[: -len("ckpt.pt")] + f"ckpt_ep{obj['epoch']}.pt", *args, **kwargs)
+
+    team_train.torch.save = save
 
 
 if __name__ == "__main__":
