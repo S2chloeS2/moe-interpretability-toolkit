@@ -11,7 +11,7 @@ COCO=$HOME/coco
 echo "== GPU"; nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 echo "== code"
 if [ -d "$TK/.git" ]; then git -C "$TK" pull -q && git -C "$TK" submodule update --init -q; else git clone -q --recurse-submodules "$REPO" "$TK"; fi
-python -c "import timm" 2>/dev/null || pip install -q timm
+python3 -c "import timm" 2>/dev/null || pip install -q timm
 
 echo "== COCO (annotations + images)"
 mkdir -p "$COCO" && cd "$COCO"
@@ -23,7 +23,7 @@ ls "$COCO/annotations/captions_train2017.json" >/dev/null
 
 echo "== features"
 mkdir -p "$WORK" && cd "$WORK"
-[ -f feats/train.npy ] && [ -f feats/train_ids.json ] || python "$TK/external/nndl_project/moe/prepare_features.py" --coco "$COCO" --out feats
+[ -f feats/train.npy ] && [ -f feats/train_ids.json ] || python3 "$TK/external/nndl_project/moe/prepare_features.py" --coco "$COCO" --out feats
 
 echo "== training (real seed 0 + shuffled/zero x 3 seeds)"
 COCO="$COCO" bash "$TK/scripts/run_control_all.sh"
