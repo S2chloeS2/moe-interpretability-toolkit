@@ -19,33 +19,32 @@ information? The last question is answered by the **control conditions**
 
 ## Results: the control experiment (Dec 2026)
 
-Seven runs of the team recipe trained from scratch on one L4 (`scripts/run_control_all.sh`):
-`real` (true DINO features, seed 0), `shuffled` (features of a different image, seeds 0-2),
-`zero` (all-zero features, seeds 0-2). Each is evaluated under its own condition on 1,000
+Nine runs of the team recipe trained from scratch on one L4 (`scripts/run_control_all.sh`):
+`real` (true DINO features), `shuffled` (features of a different image) and `zero`
+(all-zero features), 3 seeds each. Each is evaluated under its own condition on 1,000
 COCO val images; seeds are aggregated with `scripts/aggregate_conditions.py`.
 Full table, Welch tests and caveats: [`docs/control_results.md`](docs/control_results.md).
 
-| metric (mean over seeds) | real (n=1) | shuffled (n=3) | zero (n=3) | shuffled vs zero |
-|---|---|---|---|---|
-| val perplexity | 8.5 | 14.0 | 13.9 | |
-| z of I(expert; **input** POS) vs token-type baseline | 8.6 | 10.8 | 10.3 | p = 0.78 |
-| z of I(expert; **target** POS) vs token-type baseline | 2.6 | 0.7 | 3.8 | **p = 0.02** |
-| image-vs-text routing JSD (bits) | 0.018 | 0.005 | 0.017 | p = 0.27 |
-| ablation score S (all runs reliable) | 4.95 | 4.98 | 4.71 | p = 0.50 |
+| metric (mean over 3 seeds) | real | shuffled | zero | real vs shuf | shuf vs zero |
+|---|---|---|---|---|---|
+| val perplexity | 8.5 | 14.0 | 13.9 | <0.001 | 0.06 |
+| z of I(expert; **input** POS) vs token-type baseline | 9.7 | 10.8 | 10.3 | 0.55 | 0.78 |
+| z of I(expert; **target** POS) vs token-type baseline | 3.2 | 0.7 | 3.8 | **0.04** | **0.02** |
+| image-vs-text routing JSD (bits) | 0.016 | 0.005 | 0.017 | 0.02 | 0.27 |
+| ablation score S (all runs reliable) | 5.2 | 5.0 | 4.7 | 0.37 | 0.50 |
 
 ![control conditions, one dot per seed](docs/figures/conditions_by_seed.png)
 
 1. **Expert specialization by POS does not come from the image.** The router aligns with
-   the input token's POS far above the token-type baseline in every condition, including
-   with no image at all. The division of labor is on the language side.
+   the input token's POS far above the token-type baseline in every condition, with no
+   difference between conditions, including with no image at all. The division of labor
+   is on the language side.
 2. **No image-vs-text expert split in any condition**: image and text positions use the same
    experts (7-8 of 8 shared, JSD < 0.03 bits).
 3. **The only condition-dependent effect is alignment with the *next* token's POS**: present
-   without images, gone with mismatched images, intermediate with real ones.
+   with real and with zero images (which do not differ), gone with mismatched images.
 4. Images matter for the task (PPL 8.5 vs 14) but not for the routing structure (entropy,
    balance and ablation cost are the same across conditions).
-
-`real` has one seed, so contrasts against it are trends; the two controls have three seeds each.
 
 ## What is in the box
 
@@ -165,9 +164,8 @@ writing such rows; see `docs/integration_guide.md`.
 
 ## Status and known gaps
 
-* Done: toolkit (Experiments 1, 2, 3, 6 + adapter), CPU test suite, control trainings (7 runs),
-  seed-aggregated comparison. Every-epoch checkpoints are kept in the project's GCS bucket
+* Done: toolkit (Experiments 1, 2, 3, 6 + adapter), CPU test suite, control trainings (9 runs),
+  seed-aggregated comparison (3 seeds x 3 conditions). Every-epoch checkpoints are kept in the project's GCS bucket
   (`docs/gcp_runbook.md`).
-* Not done: Experiment 5 (per-expert word-to-image attention); `real` with seeds 1-2 and
-  with λ ∈ {0, 0.001}; running the toolkit on the teammates' own checkpoints (same commands,
-  once the files are shared).
+* Not done: Experiment 5 (per-expert word-to-image attention); controls at λ ∈ {0, 0.001};
+  running the toolkit on the teammates' own checkpoints (same commands, once the files are shared).
