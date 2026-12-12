@@ -1,1 +1,3 @@
-....................                                                     [100%]
+python -m pytest -q  (CPU, macOS, 2026-12-11, full suite incl. the control-training test; exit 0)
+.....................                                                    [100%]
+21 passed
