@@ -32,3 +32,19 @@ gsutil -m cp -r runs gs://<team-bucket>/runs_control/
 gcloud compute instances stop moe-ctl --zone us-central1-a
 ```
 Cost: ≈ 45 min per run on a T4 (~$0.35/h) → 7 runs ≈ 5.5 h ≈ $2–3 plus disk.
+
+## Checkpoint backup (bucket)
+
+All seven control runs (every-epoch checkpoints, ~7 GB), plus `feats/val.npy`,
+`feats/val_ids.json` and `vocab.json`, are backed up to the private bucket
+`gs://moe-ctl-runs-lucid-messenger-438220` (asia-southeast1, same region as the VM):
+
+```bash
+gcloud storage ls gs://moe-ctl-runs-lucid-messenger-438220/runs/
+gcloud storage cp -r gs://moe-ctl-runs-lucid-messenger-438220/runs/zero_lam0.01_s1 data_cache/runs/
+gcloud storage cp -r gs://moe-ctl-runs-lucid-messenger-438220/data/* data_cache/   # val feats + vocab
+```
+
+The VM's default service account only has `devstorage.read_only`; to upload from the
+VM it was stopped, given `--scopes storage-rw,logging-write,monitoring-write`, and
+restarted. The VM is kept **stopped** (its 200 GB disk still bills ~$20/month).
