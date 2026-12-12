@@ -8,3 +8,4 @@ data_cache/
 *.ckpt
 .DS_Store
 .ipynb_checkpoints/
+*.egg-info/
