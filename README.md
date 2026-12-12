@@ -17,6 +17,36 @@ information? The last question is answered by the **control conditions**
 > is descriptive; the ablation experiment tests function; only the control
 > trainings speak to whether *language alone* produces the specialization.
 
+## Results: the control experiment (Dec 2026)
+
+Seven runs of the team recipe trained from scratch on one L4 (`scripts/run_control_all.sh`):
+`real` (true DINO features, seed 0), `shuffled` (features of a different image, seeds 0-2),
+`zero` (all-zero features, seeds 0-2). Each is evaluated under its own condition on 1,000
+COCO val images; seeds are aggregated with `scripts/aggregate_conditions.py`.
+Full table, Welch tests and caveats: [`docs/control_results.md`](docs/control_results.md).
+
+| metric (mean over seeds) | real (n=1) | shuffled (n=3) | zero (n=3) | shuffled vs zero |
+|---|---|---|---|---|
+| val perplexity | 8.5 | 14.0 | 13.9 | |
+| z of I(expert; **input** POS) vs token-type baseline | 8.6 | 10.8 | 10.3 | p = 0.78 |
+| z of I(expert; **target** POS) vs token-type baseline | 2.6 | 0.7 | 3.8 | **p = 0.02** |
+| image-vs-text routing JSD (bits) | 0.018 | 0.005 | 0.017 | p = 0.27 |
+| ablation score S (all runs reliable) | 4.95 | 4.98 | 4.71 | p = 0.50 |
+
+![control conditions, one dot per seed](docs/figures/conditions_by_seed.png)
+
+1. **Expert specialization by POS does not come from the image.** The router aligns with
+   the input token's POS far above the token-type baseline in every condition, including
+   with no image at all. The division of labor is on the language side.
+2. **No image-vs-text expert split in any condition**: image and text positions use the same
+   experts (7-8 of 8 shared, JSD < 0.03 bits).
+3. **The only condition-dependent effect is alignment with the *next* token's POS**: present
+   without images, gone with mismatched images, intermediate with real ones.
+4. Images matter for the task (PPL 8.5 vs 14) but not for the routing structure (entropy,
+   balance and ablation cost are the same across conditions).
+
+`real` has one seed, so contrasts against it are trends; the two controls have three seeds each.
+
 ## What is in the box
 
 | Module | Experiment | What it computes |
@@ -42,7 +72,7 @@ interventions, CIDEr, routing-map / top-9 figures. Use `external/nndl_project/mo
 ## Install
 
 ```bash
-git clone --recurse-submodules https://github.com/<you>/moe-interpretability-toolkit
+git clone --recurse-submodules https://github.com/S2chloeS2/moe-interpretability-toolkit
 cd moe-interpretability-toolkit
 uv venv .venv --python 3.13 && uv pip install -p .venv/bin/python -r requirements.txt -e .
 .venv/bin/python -m spacy download en_core_web_sm
@@ -87,6 +117,9 @@ python scripts/run_analysis.py records/*.parquet --out results/team --n-perm 500
 # 3. Experiment 3: per-POS disable / swap on held-out captions
 python scripts/run_ablation.py runs/lam1e-2_s0 --coco ~/coco --feats feats --vocab vocab.json --out results/team --n-images 300
 ```
+`scripts/fetch_and_analyze.sh <run>` runs all three on one run pulled from the GCP VM, and
+`scripts/aggregate_conditions.py` turns the per-run summaries into per-condition
+mean / sd / 95 % CI, Welch tests and the dot plot above.
 
 ## Control conditions (GPU)
 
@@ -111,11 +144,12 @@ derangement of the val images); pass `--image-condition real` to override. See
 
 ```
 moe_interp/         package: data/ (schema, pos, synthetic) · analysis/ · visualization/ · adapters/
-scripts/            CLIs: make_synthetic, run_analysis, export_records, run_ablation, train_control, smoke_test
+scripts/            CLIs: make_synthetic, run_analysis, export_records, run_ablation, train_control,
+                    run_control_all, vm_bootstrap, fetch_and_analyze, aggregate_conditions, smoke_test
 tests/              pytest (CPU); tests/fake_coco.py builds the fake fixture
 configs/            experiment grids (control conditions)
 notebooks/          Colab quickstart
-docs/               methodology & limitations, integration guide, GCP runbook
+docs/               control results (+ CSVs, figure), methodology & limitations, integration guide, GCP runbook
 external/           team repository as a git submodule (read-only)
 results/            outputs (git-ignored)
 ```
@@ -128,3 +162,12 @@ target_pos, expert_id, router_probs, patch_row, patch_col, loss`.
 POS categories: `NOUN VERB ADJ ADV PRON DET PREP OTHER`, plus `IMAGE`,
 `SPECIAL` (bos/eos) and `NONE` (no target). Any PyTorch MoE can plug in by
 writing such rows; see `docs/integration_guide.md`.
+
+## Status and known gaps
+
+* Done: toolkit (Experiments 1, 2, 3, 6 + adapter), CPU test suite, control trainings (7 runs),
+  seed-aggregated comparison. Every-epoch checkpoints are kept in the project's GCS bucket
+  (`docs/gcp_runbook.md`).
+* Not done: Experiment 5 (per-expert word-to-image attention); `real` with seeds 1-2 and
+  with λ ∈ {0, 0.001}; running the toolkit on the teammates' own checkpoints (same commands,
+  once the files are shared).
