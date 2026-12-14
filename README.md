@@ -17,6 +17,18 @@ information? The last question is answered by the **control conditions**
 > is descriptive; the ablation experiment tests function; only the control
 > trainings speak to whether *language alone* produces the specialization.
 
+## Start here (where is what)
+
+| You want to… | Go to |
+|---|---|
+| see the **results** (tables, figures, conclusions) | this page, next section; details in [`docs/control_results.md`](docs/control_results.md) |
+| run the toolkit on **your own checkpoint** | [`docs/guide_ko.md`](docs/guide_ko.md) (한국어, step by step) · [`docs/integration_guide.md`](docs/integration_guide.md) (English) |
+| know **what each metric means** | [`docs/methodology.md`](docs/methodology.md) |
+| find the **code** for a metric | [`moe_interp/analysis/metrics.py`](moe_interp/analysis/metrics.py) (math) · [`linguistic.py`](moe_interp/analysis/linguistic.py) (POS) · [`modality.py`](moe_interp/analysis/modality.py) (image vs text) · [`ablation.py`](moe_interp/analysis/ablation.py) (disable/swap) |
+| see how the team model is **wrapped** | [`moe_interp/adapters/nndl_project.py`](moe_interp/adapters/nndl_project.py) |
+| **train** a control condition or re-run everything on GCP | [`scripts/train_control.py`](scripts/train_control.py) · [`docs/gcp_runbook.md`](docs/gcp_runbook.md) |
+| get the **checkpoints / CSVs** behind the numbers | CSVs in [`docs/`](docs/); checkpoints in the project bucket (see runbook) |
+
 ## Results: the control experiment (Dec 2026)
 
 Nine runs of the team recipe trained from scratch on one L4 (`scripts/run_control_all.sh`):
@@ -150,12 +162,13 @@ derangement of the val images); pass `--image-condition real` to override. See
 
 ```
 moe_interp/         package: data/ (schema, pos, synthetic) · analysis/ · visualization/ · adapters/
-scripts/            CLIs: make_synthetic, run_analysis, export_records, run_ablation, train_control,
-                    run_control_all, vm_bootstrap, fetch_and_analyze, aggregate_conditions, smoke_test
+scripts/            CLIs: export_records -> run_analysis -> run_ablation (one model);
+                    aggregate_conditions (many models); noun_context, epoch_specialization (follow-ups);
+                    train_control, run_control_all, vm_bootstrap, fetch_and_analyze (GCP); make_synthetic, smoke_test
 tests/              pytest (CPU); tests/fake_coco.py builds the fake fixture
 configs/            experiment grids (control conditions)
 notebooks/          Colab quickstart
-docs/               control results (+ CSVs, figure), methodology & limitations, integration guide, GCP runbook
+docs/               control results (+ CSVs, figures), methodology & limitations, team guide (ko) + integration guide (en), GCP runbook
 external/           team repository as a git submodule (read-only)
 results/            outputs (git-ignored)
 ```
