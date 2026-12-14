@@ -87,6 +87,40 @@ Not re-implemented on purpose (already in the team repo): the model, DINO featur
 extraction, COCO training, Q1 object alignment (IoU), Q4 class-level patch
 interventions, CIDEr, routing-map / top-9 figures. Use `external/nndl_project/moe/eval_models.py` for those.
 
+## How to use this toolkit in the team project (check · reuse · adapt)
+
+**Check your own runs** (after training, before any experiment):
+```bash
+python scripts/export_records.py runs/<name> --coco coco --feats feats --vocab vocab.json --out records
+python scripts/run_analysis.py records/<name>.parquet --out results/<name>
+```
+- did training work? → `results/<name>/<name>/quality_summary.json` (PPL ≈ 8–9 with real images at λ = 0.01)
+- did the balance loss act? → `expert_utilization_text.csv` (λ = 0 runs collapse onto one expert; λ = 0.01 ≈ 1/8 each)
+- are experts POS-specialized in *your* setting (e.g. MoE in block 1)? → `linguistic_summary.json` → `baselines.token_type_input.z`
+- is the structure stable across seeds? → compare `pos_given_expert_input.csv` of the three seeds (expert *indices* differ, roles repeat)
+
+**Reuse pieces without the rest:**
+- `moe_interp.analysis.metrics.token_type_baseline(expert, category, token_id, mi_stat)` — the
+  word-identity control for any expert-vs-label MI (drop it into your own POS analysis; without it
+  "the router just memorises words" cannot be excluded).
+- `scripts/aggregate_conditions.py` — mean / sd / 95 % CI / Welch tests / seed dot-plot over any set of
+  runs; give it one row per model and it also works for the image-swap or occlusion results.
+- `moe_interp.data.schema` — one row per decoder position (`sample_id, position, token_text, modality,
+  pos, target_pos, expert_id, router_probs, loss`). Save intervention outputs in this schema and every
+  table and figure here runs on them unchanged.
+- `moe_interp.visualization.plots` — `expert_pos_heatmap`, `expert_linguistic_bars`, `lambda_comparison`
+  for a consistent figure style across the report.
+
+**Adapt it to your code:**
+- Any MoE model: implement `RoutingSource.routing_records()` from `moe_interp/adapters/base.py` (one
+  DataFrame in the schema) and Experiments 1, 2 and 4 run; add `InterventionCapable` for Experiment 3.
+  `adapters/nndl_project.py` is the worked example (loads the checkpoint, no changes to the team code).
+- New training conditions: `scripts/train_control.py` shows how to change what the model sees at
+  training time by wrapping `train.py` (one monkey-patched batch function), and how to keep
+  per-epoch checkpoints for `scripts/epoch_specialization.py`.
+- Text-only routing variant (image positions bypass the router): mark image rows with `expert_id = -1`
+  in the adapter; Experiment 2 is then skipped and everything else applies.
+
 ## Install
 
 ```bash

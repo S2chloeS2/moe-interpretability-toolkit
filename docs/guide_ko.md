@@ -164,3 +164,33 @@ python scripts/epoch_specialization.py runs/real_lam0.01_s0 runs/zero_lam0.01_s0
 | 분화가 언제 생기나 | `epoch_specialization.py` |
 
 막히면 Chloe에게 (adapter·집계 쪽).
+
+---
+
+## 7. 이 toolkit으로 너희가 할 수 있는 것 — 확인 · 가져다 쓰기 · 고쳐 쓰기
+
+### 확인 (모델 학습 끝나면, 실험 전에)
+```bash
+python scripts/export_records.py runs/<name> --coco coco --feats feats --vocab vocab.json --out records
+python scripts/run_analysis.py records/<name>.parquet --out results/<name>
+```
+- 학습 잘 됐나 → `quality_summary.json` PPL (real 사진, λ=0.01이면 8~9)
+- balance loss 작동했나 → `expert_utilization_text.csv` (λ=0은 한 expert에 몰림, λ=0.01은 ~1/8씩)
+- 너희 설정(예: MoE block 1)에서도 품사 분화 있나 → `linguistic_summary.json` → `baselines.token_type_input.z`
+- seed 간 구조가 반복되나 → seed 3개의 `pos_given_expert_input.csv` 나란히 (번호는 바뀌고 역할은 반복)
+
+### 가져다 쓰기 (조각만)
+- `moe_interp.analysis.metrics.token_type_baseline(expert, category, token_id, mi_stat)` — expert vs 라벨 MI에 **단어 암기 통제**. 지호 eval의 품사 MI에 import 한 줄로 붙음. 없으면 "단어 외운 거 아니냐"에 답 못 함.
+- `scripts/aggregate_conditions.py` — 모델당 한 줄만 주면 평균·sd·CI·t-test·seed 점 그림. Exp A/B 결과에도 그대로.
+- `moe_interp.data.schema` — 위치당 한 줄 형식. Exp A/B 출력을 이 형식으로 저장하면 표·그림 전부 그대로 돌아감.
+- `moe_interp.visualization.plots` — `expert_pos_heatmap`, `expert_linguistic_bars`, `lambda_comparison`. 리포트 그림 양식 통일.
+
+### 고쳐 쓰기
+- 다른 MoE 모델: `adapters/base.py`의 `RoutingSource.routing_records()` 하나 구현하면 Experiment 1·2·4가 돌고, `InterventionCapable` 추가하면 3도. `adapters/nndl_project.py`가 예시 (지호 코드 수정 없이 checkpoint만 로드).
+- 새 학습 조건: `scripts/train_control.py`가 "train.py 안 건드리고 batch 함수만 바꿔치기"하는 방법 + epoch별 checkpoint 저장 예시. Exp A의 유사/무관 사진을 학습 때도 넣고 싶으면 이 패턴.
+- 텍스트만 라우팅하는 v2 모델: adapter에서 이미지 행의 `expert_id = -1`로 표시하면 Experiment 2만 건너뛰고 나머지 전부 적용.
+
+### 카톡용 한 줄씩
+- 신지호: "네 eval 품사 MI에 `token_type_baseline` 하나 붙이면 단어 암기 방어 됨. import만 하면 돼."
+- 김지호: "12개 나오면 세 명령으로 PPL·expert 사용률·품사 z부터 뽑아서 학습 확인하자. L1에서 z 나오면 내 결과가 L1에서도 성립한다는 거."
+- 둘 다: "Exp A/B 결과 모델당 CSV 한 줄로 주면 집계·t-test·그림은 내가 돌릴게."
