@@ -45,6 +45,11 @@ Full table, Welch tests and caveats: [`docs/control_results.md`](docs/control_re
    with real and with zero images (which do not differ), gone with mismatched images.
 4. Images matter for the task (PPL 8.5 vs 14) but not for the routing structure (entropy,
    balance and ablation cost are the same across conditions).
+5. **Within the nouns, experts split by sentence role, not by what the noun depicts**: every run
+   has a *subject* noun expert and a *prepositional-object* noun expert (z ≈ 23–33 vs the
+   token-type baseline, all conditions; `scripts/noun_context.py`).
+6. **The specialization is in place after epoch 1** and barely changes afterwards, while caption
+   loss keeps falling until epoch 3 (`scripts/epoch_specialization.py`).
 
 ## What is in the box
 
@@ -63,6 +68,8 @@ Full table, Welch tests and caveats: [`docs/control_results.md`](docs/control_re
 | `moe_interp/adapters/nndl_project.py` | 7 | Adapter for the team checkpoints (records + interventions, no changes to team code) |
 | `moe_interp/data/synthetic.py` | — | Labelled synthetic routing records for smoke tests (never results) |
 | `scripts/train_control.py` | 4 / control | Trains the team model with `--image-condition shuffled|zero` by wrapping its `train.py` |
+| `scripts/noun_context.py` | 1 (follow-up) | Noun positions only: expert vs sentence role (subject / prep-object / compound tail), token-type baseline |
+| `scripts/epoch_specialization.py` | 1 (follow-up) | Experiment 1 + CE on per-epoch checkpoints: when does specialization appear? |
 
 Not re-implemented on purpose (already in the team repo): the model, DINO feature
 extraction, COCO training, Q1 object alignment (IoU), Q4 class-level patch
@@ -165,7 +172,11 @@ writing such rows; see `docs/integration_guide.md`.
 ## Status and known gaps
 
 * Done: toolkit (Experiments 1, 2, 3, 6 + adapter), CPU test suite, control trainings (9 runs),
-  seed-aggregated comparison (3 seeds x 3 conditions). Every-epoch checkpoints are kept in the project's GCS bucket
+  seed-aggregated comparison (3 seeds x 3 conditions), noun sentence-role follow-up (9 runs),
+  per-epoch specialization (seed 0 of each condition). Every-epoch checkpoints are kept in the project's GCS bucket
   (`docs/gcp_runbook.md`).
 * Not done: Experiment 5 (per-expert word-to-image attention); controls at λ ∈ {0, 0.001};
   running the toolkit on the teammates' own checkpoints (same commands, once the files are shared).
+  The team model is moving to a variant where image positions bypass the router (a dedicated
+  image FFN, text-only routing); the adapter needs a small update for that, and the modality
+  analysis (Experiment 2) does not apply to it.

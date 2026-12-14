@@ -1,7 +1,7 @@
 # Control-condition results (2026-12-12, 3 seeds per condition)
 
 Nine captioning-MoE runs trained from scratch on one L4 (same recipe as the team model:
-DINO ViT-S/16 patch features, 3-layer decoder, MoE at block 1, 8 experts top-1, λ_lb = 0.01, 4 epochs):
+DINO ViT-S/16 patch features, 3-layer decoder, MoE in the middle of the three decoder blocks (`--moe-layer 1`, 0-indexed; "block 2" / variant L2 in the team plan), 8 experts top-1, λ_lb = 0.01, `--balance split`, 4 epochs):
 
 | condition | image features during training | seeds |
 |---|---|---|
@@ -61,3 +61,59 @@ contrasts reach significance; the shuffled condition has the highest seed varian
 the input-POS metrics (z 8.4–13.2); which expert takes which role is seed-dependent, so
 expert indices are never pooled across seeds. Every-epoch checkpoints for all runs are
 kept in the project bucket (see `gcp_runbook.md`) for matched-loss comparisons later.
+
+## Follow-up 1: what splits the noun experts? (2026-12-14)
+
+Three or four experts carry nouns in every run (nouns are ~45 % of caption words and
+the balance loss spreads them). `scripts/noun_context.py` labels each NOUN position by its
+sentence role — `subject` (first noun of the caption), `prep_object` (noun governed by a
+preposition, skipping DET/ADJ), `compound_tail` (noun after a noun: *parking lot*), `other`
+(direct objects etc.) — and tests whether expert choice tracks the role beyond word identity
+(token-type baseline, nouns only).
+
+| condition | I(expert; role) bits | token-type null | **z** | top role share of the most role-specific expert |
+|---|---|---|---|---|
+| real | 0.26 ± 0.06 | 0.018 | **33 ± 8** | 0.81 |
+| shuffled | 0.20 ± 0.05 | 0.017 | **24 ± 9** | 0.62 |
+| zero | 0.19 ± 0.06 | 0.016 | **23 ± 6** | 0.59 |
+
+Welch p (z): real–shuffled 0.30, real–zero 0.18, shuffled–zero 0.84. Per-model table:
+[`conditions`](noun_context_by_condition.csv), [`by model`](noun_context_by_model.csv).
+
+| real s0 | zero s0 |
+|---|---|
+| ![](figures/noun_context_real_s0.png) | ![](figures/noun_context_zero_s0.png) |
+
+Reading: in every run (all conditions, all seeds) one noun expert is a **subject** expert
+(51–67 % of what it receives is the caption's first noun: *man, woman, cat, dog*) and one is a
+**prepositional-object** expert (60–78 %: *beach, field, top, front*). The split among noun
+experts is therefore by *sentence position*, not by what the noun depicts, and it is present
+with no image at all. Word lists per expert are consistent with this (indoor/outdoor-looking
+groupings dissolve into subject-vs-location once the role is controlled). The real-image
+runs have somewhat sharper role experts (z 33 vs 23–24) but the difference is not
+significant with n = 3.
+
+## Follow-up 2: when does the specialization appear? (2026-12-14)
+
+`scripts/epoch_specialization.py` runs Experiment 1 on the per-epoch checkpoints of the seed-0
+run of each condition (500 val images, 200 permutations). Table: [`epoch_specialization.csv`](epoch_specialization.csv).
+
+| epoch | real z (CE) | shuffled z (CE) | zero z (CE) |
+|---|---|---|---|
+| 1 | 8.1 (2.39) | 7.2 (2.83) | 11.4 (2.83) |
+| 2 | 8.5 (2.22) | 8.1 (2.71) | 13.4 (2.71) |
+| 3 | 9.2 (2.15) | 8.5 (2.65) | 11.9 (2.65) |
+| 4 | 9.1 (2.15) | 8.5 (2.65) | 12.2 (2.65) |
+
+| z vs token-type baseline (input POS) | caption cross-entropy |
+|---|---|
+| ![](figures/epoch_z.png) | ![](figures/epoch_ce.png) |
+
+Reading: POS specialization is essentially **in place after the first epoch** in every
+condition (z 7–11 at epoch 1, 8–12 at epoch 4), while caption loss keeps improving until
+epoch 3. The next-token (target-POS) alignment shows the same condition pattern from
+epoch 1 on (real ≈ 2.6, zero ≈ 4.0, shuffled ≈ 0 at every epoch), so the shuffled-image
+effect is not a late-training artefact. The routing structure forms early and then stays;
+what later training buys is caption accuracy, not a different division of labour. (One
+seed per condition; the between-condition ordering of z at a single seed should not be
+over-read — across 3 seeds at epoch 4 the conditions do not differ, see above.)
