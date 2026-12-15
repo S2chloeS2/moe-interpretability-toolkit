@@ -1,57 +1,109 @@
-# Integration guide (for teammates)
+# Integration guide
 
-Two ways to analyse your MoE model with this toolkit. Neither requires changing
-your model.
+Choose the smallest integration that fits the task.
 
-## A. Export routing records (enough for Experiments 1, 2, 4)
+## A. Write routing records
 
-Write one row per decoder position in the schema below and save it as CSV,
-JSONL or Parquet (`moe_interp.data.schema.save_records` does validation and
-I/O). Then:
+This is enough for POS, modality, quality, and cross-model analysis.
+
+```python
+from moe_interp.data.schema import save_records
+save_records(records_dataframe, "records/my_model.parquet")
+```
 
 ```bash
-python scripts/run_analysis.py my_records.parquet --out results/mine
+python scripts/run_analysis.py records/my_model.parquet --out results/my_model
 ```
 
 | column | type | meaning |
 |---|---|---|
-| sample_id | str | image/caption pair id |
-| model_id, seed, lambda_lb | str, int, float | run identity |
-| position | int | decoder input position |
-| token_id, token_text | int, str | input token at this position (`-1`, `""` for image tokens) |
-| modality | `image` / `text` / `special` | |
-| word_index | int | word the (sub)token belongs to (`-1` for image/bos) |
-| pos | str | POS of the input token (`IMAGE`, `SPECIAL` for bos/eos) |
-| target_token_id, target_token_text, target_pos | | next-token target and its POS (`NONE` if no target) |
-| expert_id | int | top-1 expert |
-| router_probs | list[float] | full softmax over experts |
-| patch_row, patch_col | int | image patch grid position (`-1` for text) |
-| loss | float | next-token cross-entropy at this position (`NaN` if none) |
+| `sample_id` | str | stable image/caption pair id |
+| `model_id`, `seed`, `lambda_lb` | str, int, float | run identity |
+| `position` | int | decoder input position |
+| `token_id`, `token_text` | int, str | input token; `-1`, empty for image |
+| `modality` | image/text/special | position type |
+| `word_index` | int | aligned word index; `-1` for image/special |
+| `pos` | str | input POS; IMAGE/SPECIAL where appropriate |
+| `target_token_id`, `target_token_text`, `target_pos` | mixed | next-token target; NONE when absent |
+| `expert_id` | int | non-negative top-1 route |
+| `router_probs` | list[float] | full expert softmax |
+| `patch_row`, `patch_col` | int | image grid; `-1` for text |
+| `loss` | float | teacher-forced CE; NaN with no target |
 
-POS tagging and alignment helpers: `moe_interp.data.pos.annotate_sequence`
-(word-level or subword tokenizers; HF fast tokenizers via
-`annotate_with_hf_tokenizer`). It records *both* the input-token POS and the
-target-token POS; see the docstring for why.
+`save_records` validates before writing. `load_records` and `concat_records`
+provide reusable I/O. POS helpers are in `moe_interp.data.pos`; keep input POS
+(`pos`) and next-token POS (`target_pos`) separate.
 
-## B. Live model adapter (adds Experiment 3)
-
-Subclass `moe_interp.adapters.base.ModelAdapter` and implement
-`iter_batches()` and `collect_batch(batch) -> list[dict]` (rows as above).
-For ablation, also provide the `InterventionCapable` protocol:
+## B. Implement a live adapter
 
 ```python
-with adapter.expert_disabled(e, modality="text"):   # zero expert e's output at text positions
-    df = adapter.per_token_loss()                   # same router decisions, loss column filled
-with adapter.expert_swapped(i, j, modality="text"): # expert j processes tokens routed to i
-    ...
-```
-Router decisions and gate values must stay those of the unmodified model.
-`moe_interp/adapters/nndl_project.py` is a complete example built on the team's
-own `evalkit._iv` mechanism (forward hooks; no edits to `model.py`).
+from moe_interp.adapters.base import ModelAdapter
 
-## Team checkpoints
+class MyAdapter(ModelAdapter):
+    def iter_batches(self):
+        yield from my_dataloader
+
+    def collect_batch(self, batch):
+        # list[dict], one row per decoder position
+        ...
+```
+
+`ModelAdapter.routing_records()` fills run identity fields when absent and
+validates the result. `adapters/nndl_project.py` is the complete pinned-team
+example: it loads a checkpoint, reads route/probability tensors, and aligns POS
+without editing team source.
+
+## C. Add frozen-router interventions
+
+Only disable/swap ablation needs this interface:
+
+```python
+with adapter.expert_disabled(e, modality="text"):
+    disabled = adapter.per_token_loss()
+
+with adapter.expert_swapped(src, dst, modality="text"):
+    swapped = adapter.per_token_loss()
+```
+
+The router choice and gate value must remain unchanged. `per_token_loss()`
+returns the same schema so rows match by sample and position.
+
+## Reusable API
+
+| Function/module | Use |
+|---|---|
+| `metrics.token_type_baseline(expert, category, token_id, stat, ...)` | word-identity null |
+| `metrics.shuffle_baseline(expert, category, stat, ...)` | permutation null |
+| `metrics.mi_stat(e, c)` | mutual information in bits for any expert-vs-label pair |
+| `linguistic.analyze_linguistic(df, ...)` | POS tables, MI, baselines |
+| `modality.analyze_modality(df, ...)` | image/text usage and JSD |
+| `quality.teacher_forced_quality(df)` | CE, PPL, per-POS loss |
+| `pipeline.analyze_records(df, outdir, ...)` | save full analysis and summary |
+| `visualization.plots` | consistent report figures |
+
+The label passed as `category` need not be a POS. For the team's RQ2 (expert at
+the position of "a" vs the COCO object group of the next word), filter the
+records to those positions, add an `obj_group` column, and call
+`shuffle_baseline(expert_id, obj_group, mi_stat)`; the expert × group table goes
+through `plots.expert_pos_heatmap` unchanged.
+
+## Team checkpoint commands
 
 ```bash
-python scripts/export_records.py runs/lam1e-2_s0 --coco ~/coco --feats feats --vocab vocab.json --out records
-python scripts/run_ablation.py  runs/lam1e-2_s0 --coco ~/coco --feats feats --vocab vocab.json --out results/team
+python scripts/export_records.py runs/lam1e-2_s0 \
+  --coco <coco> --feats feats --vocab vocab.json --out records
+python scripts/run_ablation.py runs/lam1e-2_s0 \
+  --coco <coco> --feats feats --vocab vocab.json --out results/ablation
 ```
+
+These are verified against the commit in [compatibility.md](compatibility.md).
+A newer checkpoint is not assumed compatible merely because its path matches.
+
+## Text-only routing variants
+
+The current schema validator requires a non-negative expert id, so it does
+**not** yet represent bypassed image positions with `-1`. Text linguistic
+analysis, quality, and text interventions remain conceptually reusable, but a
+text-only-routing integration needs an explicit adapter/schema update and must
+skip modality/JSD rather than manufacturing image routes. See
+[compatibility.md](compatibility.md).
